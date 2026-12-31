@@ -1,0 +1,39 @@
+name: Daily Minerals Merkle Transparency Root
+
+on:
+  schedule:
+    - cron: '5 7 * * *' # Runs daily at 07:05 UTC after 06:55 UTC Minerals self-heal
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-merkle-root:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Compute daily RFC-6962 SHA-256 Merkle root
+        run: node daily-merkle-root.mjs
+
+      - name: Verify generated Merkle root offline
+        run: python3 minerals_verify.py --merkle-file merkle-roots/latest.json
+
+      - name: Commit daily transparency root
+        run: |
+          git config user.name "minerals-transparency-bot"
+          git config user.email "ops@mineralsledger.org"
+          git add merkle-roots/
+          if ! git diff --cached --quiet; then
+            git commit -m "transparency: daily Minerals Merkle root $(date -u +%Y-%m-%d)"
+            git push
+          else
+            echo "No changes to merkle-roots/ for today."
+          fi
